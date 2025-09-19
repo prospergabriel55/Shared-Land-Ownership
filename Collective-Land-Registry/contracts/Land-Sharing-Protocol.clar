@@ -15,6 +15,7 @@
 (define-constant ERR-MINIMUM-SHARES-REQUIRED (err u109))
 (define-constant ERR-LAND-OCCUPIED (err u110))
 (define-constant ERR-INVALID-DURATION (err u111))
+(define-constant ERR-INVALID-INPUT (err u112))
 
 ;; Contract constants defining system parameters
 (define-constant CONTRACT-OWNER tx-sender)
@@ -78,6 +79,41 @@
     }
 )
 
+;; Helper function to validate string input
+(define-private (is-valid-string (str (string-ascii 500)))
+    (and (> (len str) u0) (<= (len str) u500))
+)
+
+;; Helper function to validate location string
+(define-private (is-valid-location (location (string-ascii 100)))
+    (and (> (len location) u0) (<= (len location) u100))
+)
+
+;; Helper function to validate land type string
+(define-private (is-valid-land-type (land-type (string-ascii 50)))
+    (and (> (len land-type) u0) (<= (len land-type) u50))
+)
+
+;; Helper function to validate purpose string
+(define-private (is-valid-purpose (purpose (string-ascii 200)))
+    (and (> (len purpose) u0) (<= (len purpose) u200))
+)
+
+;; Helper function to validate title string
+(define-private (is-valid-title (title (string-ascii 100)))
+    (and (> (len title) u0) (<= (len title) u100))
+)
+
+;; Helper function to validate description string
+(define-private (is-valid-description (description (string-ascii 500)))
+    (and (> (len description) u0) (<= (len description) u500))
+)
+
+;; Helper function to validate principal (basic check)
+(define-private (is-valid-principal (user principal))
+    (not (is-eq user 'SP000000000000000000002Q6VF78))
+)
+
 ;; Public function to purchase shares in the land trust
 ;; Members buy shares to gain ownership stake and governance rights
 (define-public (purchase-shares (amount uint))
@@ -109,9 +145,13 @@
         (sender-shares (default-to u0 (map-get? member-shares tx-sender)))
         (recipient-shares (default-to u0 (map-get? member-shares recipient)))
     )
+        ;; Validate input parameters
+        (asserts! (is-valid-principal recipient) ERR-INVALID-INPUT)
+        (asserts! (> amount u0) ERR-INVALID-AMOUNT)
+        (asserts! (not (is-eq tx-sender recipient)) ERR-INVALID-INPUT)
+        
         ;; Validate sender has sufficient shares to transfer
         (asserts! (>= sender-shares amount) ERR-INSUFFICIENT-SHARES)
-        (asserts! (> amount u0) ERR-INVALID-AMOUNT)
         
         ;; Update sender's balance
         (map-set member-shares tx-sender (- sender-shares amount))
@@ -133,6 +173,10 @@
     )
         ;; Only contract owner can register new land
         (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED-ACCESS)
+        
+        ;; Validate input parameters
+        (asserts! (is-valid-location location) ERR-INVALID-INPUT)
+        (asserts! (is-valid-land-type land-type) ERR-INVALID-INPUT)
         (asserts! (> size u0) ERR-INVALID-AMOUNT)
         
         ;; Create new land parcel record
@@ -159,12 +203,16 @@
         (member-shares-balance (default-to u0 (map-get? member-shares tx-sender)))
         (land-info (unwrap! (map-get? land-parcels land-id) ERR-LAND-NOT-FOUND))
     )
+        ;; Validate input parameters
+        (asserts! (> land-id u0) ERR-INVALID-INPUT)
+        (asserts! (is-valid-purpose purpose) ERR-INVALID-INPUT)
+        (asserts! (> duration u0) ERR-INVALID-DURATION)
+        
         ;; Validate requester meets minimum share requirement
         (asserts! (>= member-shares-balance MINIMUM-SHARES) ERR-MINIMUM-SHARES-REQUIRED)
         
         ;; Validate land exists and is not currently occupied
         (asserts! (not (get occupied land-info)) ERR-LAND-OCCUPIED)
-        (asserts! (> duration u0) ERR-INVALID-DURATION)
         
         ;; Create land usage request
         (map-set land-usage-requests {land-id: land-id, requester: tx-sender} {
@@ -188,6 +236,10 @@
     )
         ;; Only contract owner can approve requests
         (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED-ACCESS)
+        
+        ;; Validate input parameters
+        (asserts! (is-valid-principal requester) ERR-INVALID-INPUT)
+        (asserts! (> land-id u0) ERR-INVALID-INPUT)
         
         ;; Validate land is still available
         (asserts! (not (get occupied land-info)) ERR-LAND-OCCUPIED)
@@ -215,6 +267,9 @@
         (occupant (unwrap! (get occupant land-info) ERR-UNAUTHORIZED-ACCESS))
         (occupation-end (unwrap! (get occupation-end land-info) ERR-UNAUTHORIZED-ACCESS))
     )
+        ;; Validate input parameters
+        (asserts! (> land-id u0) ERR-INVALID-INPUT)
+        
         ;; Only current occupant or contract owner can release land
         (asserts! (or (is-eq tx-sender occupant) (is-eq tx-sender CONTRACT-OWNER)) ERR-UNAUTHORIZED-ACCESS)
         
@@ -243,6 +298,10 @@
         (asserts! (var-get governance-enabled) ERR-UNAUTHORIZED-ACCESS)
         (asserts! (>= member-shares-balance MINIMUM-SHARES) ERR-MINIMUM-SHARES-REQUIRED)
         
+        ;; Validate input parameters
+        (asserts! (is-valid-title title) ERR-INVALID-INPUT)
+        (asserts! (is-valid-description description) ERR-INVALID-INPUT)
+        
         ;; Create new proposal
         (map-set proposals proposal-id {
             title: title,
@@ -270,6 +329,9 @@
         (voter-power (default-to u0 (map-get? member-voting-power tx-sender)))
         (vote-key {proposal-id: proposal-id, voter: tx-sender})
     )
+        ;; Validate input parameters
+        (asserts! (> proposal-id u0) ERR-INVALID-INPUT)
+        
         ;; Validate voter hasn't already voted and has voting power
         (asserts! (is-none (map-get? proposal-votes vote-key)) ERR-ALREADY-VOTED)
         (asserts! (>= voter-power MINIMUM-SHARES) ERR-MINIMUM-SHARES-REQUIRED)
